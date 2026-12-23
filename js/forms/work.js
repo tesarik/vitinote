@@ -1,5 +1,5 @@
 // Formulář práce: pracovníci, přípravky s povoleným použitím, sklizeň po odrůdách.
-import { $, $$, byId, daysBetween, esc, fmtDate, fmtNum, numVal, options, parseNum, sortByName, toast, today, uid } from '../util.js';
+import { $, $$, byId, daysBetween, esc, fmtDate, fmtNum, numVal, options, parseNum, sortByName, splitByArea, toast, today, uid } from '../util.js';
 import { db, HARVEST_COLORS, phiInfo, placeName, productStatus, selectableActivities, sprayDates, vineyardName, workPlaces } from '../data.js';
 import { convertDose, useLabel } from '../registry-por.js';
 import { selectedYear, setYear } from '../view-state.js';
@@ -132,7 +132,7 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false } =
   const vineyardField = isNew
     ? `<fieldset><legend>Vinice *</legend><div class="checks">
         ${workPlaces().map(v => `<label><input type="checkbox" name="vineyards" value="${v.id}"${v.id === data.vineyardId ? ' checked' : ''}> ${esc(placeName(v))}</label>`).join('')}
-       </div><p class="small muted">Při výběru více vinic se zapíše samostatný záznam pro každou (hodiny se zapíší ke každé).</p></fieldset>`
+       </div><p class="small muted">Při výběru více vinic se zapíše samostatný záznam pro každou – hodiny lidí a strojů zadej celkem, rozdělí se podle výměry (když u některé výměra chybí, rovným dílem).</p></fieldset>`
     : `<div class="field"><label>Vinice *</label><select name="vineyardId">${options(workPlaces().map(v => ({ id: v.id, name: placeName(v) })), data.vineyardId)}</select></div>`;
 
   openForm({
@@ -273,9 +273,17 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false } =
       };
 
       if (isNew) {
-        for (const vineyardId of vineyardIds) {
-          db.works.push({ ...structuredClone(fields), id: uid(), vineyardId, created: Date.now() });
-        }
+        // Hodiny lidí a strojů jsou zadané celkem za všechny vybrané vinice.
+        const areas = vineyardIds.map(id => byId(db.vineyards, id)?.area);
+        const split = entries => entries.map(e => splitByArea(e.hours, areas));
+        const workerParts = split(workers), machineParts = split(machines);
+        const withPart = (entries, parts, i) => entries.map((e, n) => ({ ...e, hours: parts[n][i] }));
+        vineyardIds.forEach((vineyardId, i) => {
+          db.works.push({
+            ...structuredClone(fields), id: uid(), vineyardId, created: Date.now(),
+            ...(vineyardIds.length > 1 && { workers: withPart(workers, workerParts, i), machines: withPart(machines, machineParts, i) }),
+          });
+        });
         toast(vineyardIds.length > 1 ? `Zapsáno do ${vineyardIds.length} vinic.` : 'Práce zapsána.');
       } else {
         Object.assign(w, fields, { vineyardId: vineyardIds[0] });

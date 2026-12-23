@@ -27,6 +27,21 @@ export const fmtNum = (v, digits = 2) => (+v || 0).toLocaleString('cs-CZ', { max
 // Číslo do pole formuláře s desetinnou čárkou (parseNum přijímá obojí).
 export const numVal = v => (v == null ? '' : String(v).replace('.', ','));
 export const parseNum = v => { const n = parseFloat(String(v ?? '').replace(',', '.').replace(/\s/g, '')); return Number.isFinite(n) ? n : null; };
+// Rozdělí množství (hodiny) podle výměr na setiny tak, aby součet přesně seděl.
+// Když některá výměra chybí, dělí se rovným dílem.
+export function splitByArea(total, areas) {
+  if (total == null) return areas.map(() => null);
+  const weights = areas.every(a => +a > 0) ? areas.map(Number) : areas.map(() => 1);
+  const sum = weights.reduce((s, w) => s + w, 0);
+  const cents = Math.round(total * 100);
+  let used = 0, cum = 0;
+  return weights.map(w => {
+    cum += w;
+    const part = Math.round(cents * cum / sum) - used;
+    used += part;
+    return part / 100;
+  });
+}
 export const byId = (list, id) => list.find(x => x.id === id);
 export const sortByName = list => [...list].sort((a, b) => a.name.localeCompare(b.name, 'cs'));
 export const isPlanned = w => w.status === 'planned';

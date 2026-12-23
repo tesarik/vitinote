@@ -104,6 +104,9 @@ Práce: `{ id, vineyardId, activityId, date, dateTo?, status: 'done'|'planned', 
 machines: [{ machineId, hours }], products: [{ productId, dose, useId?, pest?, phi?, phiDays? }], treatedArea?, water?, bbch?,
 startTime?, target?, harvest, note }`. `treatedArea` je jen u postřiku jedné vinice, když nejde o celou výměru (`treatedArea(w)`).
 
+Nová práce do více vinic = samostatný záznam pro každou; hodiny lidí i strojů se zadávají celkem a při uložení
+se rozdělí podle výměry (`splitByArea`), při chybějící výměře rovným dílem.
+
 Limity povoleného použití (max. aplikací za rok, odstup, okna BBCH) se čtou z poznámky registru za běhu (`useLimits`),
 nic se neukládá. Kontrola při uložení postřiku je v `sprayWarnings` (forms/work.js) a vede jen k potvrzení, ne k zákazu.
 

@@ -66,11 +66,18 @@ test('postřik do dvou vinic: hodiny, náklady, spotřeba a ochranná lhůta', (
   await addVineyard(page, { name: 'B', area: '0,8' });
   await addWorker(page, 'Jan', '200');
   await addProduct(page, 'Kuprikol', { phi: '21', dose: '2,5' });
+  await page.goto(page.url().replace(/#.*$/, '') + '#/pracovnici');
+  await page.click('[data-action=new-machine]');
+  await page.fill('[name=name]', 'Traktor');
+  await page.click('#dlg button[type=submit]');
+  await saved(page);
 
   await page.click('.topbar [data-action=new-work]');
   await page.selectOption('[name=activityId]', { label: 'Postřik' });
   await page.check('input[name=vineyards] >> nth=0');
   await page.check('input[name=vineyards] >> nth=1');
+  await page.selectOption('[name=m-id]', { label: 'Traktor' });
+  await page.fill('[name=m-hours]', '2');
   await page.selectOption('[name=w-id]', { label: 'Jan' });
   await page.fill('[name=w-hours]', '3');
   await page.selectOption('[name=p-id]', { label: 'Kuprikol' });
@@ -79,8 +86,10 @@ test('postřik do dvou vinic: hodiny, náklady, spotřeba a ochranná lhůta', (
   await saved(page);
 
   assert.equal(readData().works.length, 2);
+  assert.deepEqual(readData().works.map(w => w.workers[0].hours), [1.8, 1.2], '3 h rozdělené podle výměry');
+  assert.deepEqual(readData().works.map(w => w.machines[0].hours), [1.2, 0.8], '2 mth rozdělené podle výměry');
   await page.goto(page.url().replace(/#.*$/, '') + '#/pracovnici');
-  assert.match(await text(page, 'tfoot'), /Celkem 6 1 200 Kč/);
+  assert.match(await text(page, 'tfoot'), /Celkem 3 600 Kč/, 'hodiny se nenásobí počtem vinic');
 
   await page.goto(page.url().replace(/#.*$/, '') + '#/pripravky');
   assert.match(await text(page, '.list'), /letos spotřebováno 5 l/, '2,5 l/ha × (1,2 + 0,8) ha');
