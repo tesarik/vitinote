@@ -76,6 +76,9 @@ export function setDb(data) {
 // Pozemek v přípravě na výsadbu je vinice se stage 'preparation'; vysazená vinice stage nemá.
 export const isPrep = v => v?.stage === 'preparation';
 export const plantedVineyards = () => db.vineyards.filter(v => !isPrep(v));
+// Počet keřů (u pozemku v přípravě sazenic) za všechny odrůdy.
+export const vineCount = v => (v.varieties || []).reduce((s, x) => s + (+x.vines || 0), 0);
+export const vinesLabel = (v, n = vineCount(v)) => `${fmtNum(n, 0)} ${isPrep(v) ? 'sazenic' : 'keřů'}`;
 export const placeLabel = v => (isPrep(v) ? 'pozemek' : 'vinici');
 // Vinice má výchozí název (`name`, např. z Registru vinic) a nepovinný vlastní (`alias`), který má přednost.
 export const vName = v => v.alias || v.name;

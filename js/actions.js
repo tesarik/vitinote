@@ -17,7 +17,11 @@ import { purchaseForm } from './forms/purchase.js';
 import { harvestDeclarationCsvRows } from './harvest-declaration.js';
 
 export const actions = {
-  'go': el => { location.hash = el.dataset.href; },
+  // S data-year zároveň přepne rok (připomínka prohlášení v lednu vede na loňský).
+  'go': el => {
+    if (el.dataset.year) setYear(el.dataset.year);
+    location.hash = el.dataset.href;
+  },
   'print': () => window.print(),
   'works-view': el => { workFilters.view = el.dataset.view; render(); },
   'set-year': el => { setYear(el.dataset.year); render(); },

@@ -1,11 +1,11 @@
 // Stránky aplikace (render* vrací HTML) a router podle location.hash.
 import { $, $$, addDays, byId, daysBetween, esc, fmtDate, fmtMonth, fmtNum, fold, isoWeek, isPlanned, numVal, options, sortByName, thisMonth, today, weekday, WEEKDAYS } from './util.js';
-import { ACTIVITY_KINDS, activityName, db, fmtWorkDate, harvestKg, harvestLabel, harvestSummary, inPeriod, isPrep, machineName, periodRange, periodShare, phiInfo, placeName, plantedVineyards, productAmount, productsSummary, productStatus, sortVineyards, sortWorksDesc, stockOf, unitPrice, varietyNames, vineyardCosts, vineyardName, vName, workEnd, workerName, workHours, workSearchText } from './data.js';
+import { ACTIVITY_KINDS, activityName, db, fmtWorkDate, harvestKg, harvestLabel, harvestSummary, inPeriod, isPrep, machineName, periodRange, periodShare, phiInfo, placeName, plantedVineyards, productAmount, productsSummary, productStatus, sortVineyards, sortWorksDesc, stockOf, unitPrice, varietyNames, vineCount, vinesLabel, vineyardCosts, vineyardName, vName, workEnd, workerName, workHours, workSearchText } from './data.js';
 import { sync } from './storage.js';
 import { registry } from './registry-por.js';
 import { availableYears, currentYear, inYear, monthOptions, selectedYear, workFilters, workersPeriod, yearLabel } from './view-state.js';
 import { renderPrintCard } from './print-card.js';
-import { pressYield, renderHarvestDeclaration, varietyColor } from './harvest-declaration.js';
+import { declarationReminder, pressYield, renderHarvestDeclaration, varietyColor } from './harvest-declaration.js';
 
 export function workItem(w, { showVineyard = true } = {}) {
   const hours = workHours(w);
@@ -72,6 +72,9 @@ export function renderDashboard() {
       </div>`;
   }
 
+  const decl = declarationReminder(t);
+  const declDays = decl && daysBetween(t, decl.due);
+
   // Dlaždice vedou do příslušné sekce.
   return `
     <div class="stats">
@@ -81,6 +84,19 @@ export function renderDashboard() {
       <a class="stat" href="#/pracovnici"><div class="v">${fmtNum(hoursShown, 1)} h</div><div class="l">odpracováno ${isCurrent ? 'tento měsíc' : yearLabel()}</div></a>
       <a class="stat" href="#/prace"><div class="v">${worksYear}</div><div class="l">prací ${yearLabel()}</div></a>
     </div>
+
+    ${decl ? `
+    <div class="card" id="declaration-reminder">
+      <h2>Blížící se termín</h2>
+      <ul class="list">
+        <li class="item" data-action="go" data-href="#/prohlaseni" data-year="${decl.year}">
+          <div class="item-main">
+            <div class="item-title">Prohlášení o produkci ${decl.year} <span class="badge warn">${declDays ? `do ${fmtDate(decl.due)}` : 'dnes poslední den'}</span></div>
+            <div class="item-meta">${decl.kg ? `hrozny ${fmtNum(decl.kg, 0)} kg` : `⚠ v deníku není za rok ${decl.year} žádná sklizeň`} · podává se na Portálu farmáře</div>
+          </div>
+        </li>
+      </ul>
+    </div>` : ''}
 
     ${phi.length ? `
     <div class="card">
@@ -183,6 +199,7 @@ export function renderVineyards() {
           ${v.alias ? `<div class="item-sub">${esc(v.name)}</div>` : ''}
           <div class="item-meta">${[
             v.area ? `${fmtNum(v.area, 4)} ha` : '',
+            vineCount(v) ? vinesLabel(v) : '',
             isPrep(v) && v.plannedPlanting ? `výsadba ${esc(fmtMonth(v.plannedPlanting))}` : '',
             esc(varietyNames(v)),
             v.regNo ? `reg. č. ${esc(v.regNo)}` : '',
@@ -193,7 +210,10 @@ export function renderVineyards() {
         </div>
       </li>`;
   };
-  const planted = sortVineyards(plantedVineyards()).map(row).join('');
+  const places = plantedVineyards();
+  const vines = places.reduce((s, v) => s + vineCount(v), 0);
+  const total = [`${fmtNum(places.reduce((s, v) => s + (+v.area || 0), 0), 4)} ha`, vines ? `${fmtNum(vines, 0)} keřů` : ''].filter(Boolean).join(' · ');
+  const planted = sortVineyards(places).map(row).join('');
   const prep = sortVineyards(db.vineyards.filter(isPrep)).map(row).join('');
   return `
     <div class="page-head">
@@ -203,7 +223,7 @@ export function renderVineyards() {
         <button class="btn primary" data-action="new-vineyard">+ Přidat vinici</button>
       </div>
     </div>
-    <div class="card">${planted ? `<ul class="list">${planted}</ul>` : '<p class="empty">Zatím žádné vinice.</p>'}</div>
+    <div class="card">${planted ? `<ul class="list">${planted}</ul>${places.length > 1 ? `<p id="vineyards-total"><strong>Celkem:</strong> ${total}</p>` : ''}` : '<p class="empty">Zatím žádné vinice.</p>'}</div>
     <div class="card">
       <div class="page-head"><h2>V přípravě na výsadbu</h2><button class="btn sm" data-action="new-prep">+ Pozemek v přípravě</button></div>
       ${prep ? `<ul class="list">${prep}</ul>` : '<p class="small muted">Pozemky, které připravuješ k výsadbě. Zapisuješ k nim práce a po výsadbě je jedním tlačítkem změníš na vinici.</p>'}
@@ -272,8 +292,9 @@ export function renderVineyardDetail(id) {
         ${v.varieties?.length ? `<dt>${isPrep(v) ? 'Plánované odrůdy' : v.varieties.length > 1 ? 'Odrůdy' : 'Odrůda'}</dt><dd>${v.varieties
           .map(x => esc(x.name) + ` <span class="muted small">${[
             x.year, x.area ? `${fmtNum(x.area, 4)} ha` : '', x.rootstock ? `podnož ${x.rootstock}` : '',
-            x.vines ? `${fmtNum(x.vines, 0)} ${isPrep(v) ? 'sazenic' : 'keřů'}` : '',
+            x.vines ? vinesLabel(v, x.vines) : '',
           ].filter(Boolean).map(esc).join(' · ')}</span>`).join('<br>')}</dd>` : ''}
+        ${v.varieties?.length > 1 && vineCount(v) ? `<dt>${isPrep(v) ? 'Sazenic' : 'Keřů'} celkem</dt><dd>${fmtNum(vineCount(v), 0)}</dd>` : ''}
         ${v.plantedDate ? `<dt>Výsadba</dt><dd>${fmtDate(v.plantedDate)}</dd>` : v.plantedYear ? `<dt>Výsadba</dt><dd>${esc(v.plantedYear)}</dd>` : ''}
         ${v.parcels ? `<dt>Parcely</dt><dd>${esc(v.parcels)}</dd>` : ''}
         ${v.regNo ? `<dt>Reg. číslo</dt><dd>${esc(v.regNo)}</dd>` : ''}

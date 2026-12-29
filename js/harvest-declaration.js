@@ -70,6 +70,15 @@ export function harvestDeclaration(year) {
   return { rows: list, unknownVarieties: [...unknownVarieties].sort((a, b) => a.localeCompare(b, 'cs')) };
 }
 
+// Připomínka na Přehledu od 15. 12. do termínu podání 15. 1.; `year` = rok, za který se prohlášení podává.
+export function declarationReminder(date) {
+  const [y, md] = [+date.slice(0, 4), date.slice(5)];
+  const year = md >= '12-15' ? y : md <= '01-15' ? y - 1 : null;
+  if (!year || !plantedVineyards().some(v => v.regNo)) return null;
+  const { rows } = harvestDeclaration(String(year));
+  return { year: String(year), due: `${year + 1}-01-15`, kg: rows.reduce((s, r) => s + r.kg, 0) };
+}
+
 // Formulář přijímá jen celá čísla.
 const int = n => Math.round(n);
 

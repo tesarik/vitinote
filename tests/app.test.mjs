@@ -560,7 +560,7 @@ test('pozemek v přípravě: založení, práce, oddělené zobrazení a vysazen
   assert.deepEqual(plot.varieties, [{ name: 'Pálava', area: 0.6, rootstock: 'SO4', vines: 2800 }]);
 
   // Seznam: vinice a pozemky v přípravě zvlášť; přehled nepočítá přípravu do výměry vinic.
-  assert.match(await text(page, 'main'), /Stará vinice.*V přípravě na výsadbu.*Nad sklepem 0,6 ha · výsadba duben 2027 · Pálava · parc\. 1234\/5, 1234\/6/);
+  assert.match(await text(page, 'main'), /Stará vinice.*V přípravě na výsadbu.*Nad sklepem 0,6 ha · 2 800 sazenic · výsadba duben 2027 · Pálava · parc\. 1234\/5, 1234\/6/);
   await page.goto(base + '#/');
   assert.match(await text(page, '.stats'), /1 vinic 1 ha celková výměra vinic 1 pozemků v přípravě \(0,6 ha\)/);
 
@@ -1129,6 +1129,56 @@ test('prohlášení o produkci: po reg. číslech, víno z výlisnosti, kategori
     },
   });
 });
+
+test('přehled: připomínka prohlášení o produkci od 15. 12. do 15. 1.', () => withApp(async ({ page }) => {
+  const at = async (y, m, d) => {
+    await page.clock.setFixedTime(new Date(y, m - 1, d, 10));
+    await page.goto(page.url().replace(/#.*$/, ''));
+    await page.reload();
+    await saved(page);
+  };
+  const box = '#declaration-reminder';
+  await at(2025, 12, 14);
+  assert.equal(await page.$(box), null);
+  await at(2025, 12, 15);
+  assert.match(await text(page, box), /Prohlášení o produkci 2025 do 15\. 1\. 2026 hrozny 800 kg/);
+  await at(2026, 1, 16);
+  assert.equal(await page.$(box), null);
+  await at(2027, 1, 10);
+  assert.match(await text(page, box), /Prohlášení o produkci 2026 .*v deníku není za rok 2026 žádná sklizeň/);
+  await at(2026, 1, 15);
+  assert.match(await text(page, box), /dnes poslední den/);
+  // V lednu odkaz otevře prohlášení za loňský rok.
+  await page.click(`${box} .item`);
+  await page.waitForSelector('main h1:has-text("Prohlášení o produkci 2025")');
+}, {
+  initialData: {
+    version: 1, workers: [], products: [],
+    vineyards: [{ id: 'v1', name: 'Horní', area: 1, regNo: '999999/0001', varieties: [{ name: 'Frankovka', area: 1 }] }],
+    works: [{ id: 'a', vineyardId: 'v1', date: '2025-09-20', type: 'Sklizeň', status: 'done', workers: [], products: [], harvest: [{ variety: 'Frankovka', kg: 800 }] }],
+  },
+}));
+
+test('počet keřů: součet u vinice i za všechny vinice, příprava zvlášť', () => withApp(async ({ page }) => {
+  const base = page.url().replace(/#.*$/, '');
+  await page.goto(base + '#/vinice');
+  await page.waitForSelector('#vineyards-total');
+  assert.match(await text(page, 'main'), /Dvě odrůdy .*1 ha · 1 750 keřů/);
+  assert.match(await text(page, 'main'), /Pole .*0,3 ha · 900 sazenic/);
+  assert.equal(await text(page, '#vineyards-total'), 'Celkem: 1,5 ha · 2 250 keřů');
+  await page.goto(base + '#/vinice/v1');
+  await page.waitForSelector('.kv');
+  assert.match(await text(page, '.kv'), /Keřů celkem 1 750/);
+}, {
+  initialData: {
+    version: 1, workers: [], products: [], works: [],
+    vineyards: [
+      { id: 'v1', name: 'Dvě odrůdy', area: 1, varieties: [{ name: 'Pálava', area: 0.5, vines: 1000 }, { name: 'Frankovka', area: 0.5, vines: 750 }] },
+      { id: 'v2', name: 'Jedna', area: 0.5, varieties: [{ name: 'Pálava', area: 0.5, vines: 500 }] },
+      { id: 'v3', name: 'Pole', area: 0.3, stage: 'preparation', varieties: [{ name: 'Pálava', area: 0.3, vines: 900 }] },
+    ],
+  },
+}));
 
 test('sklizeň jako souhrn bílých a modrých hroznů', () => withApp(async ({ page, readData }) => {
   await page.click('.topbar [data-action=new-work]');
