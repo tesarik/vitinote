@@ -35,6 +35,7 @@ Bez build kroku a bez závislostí: čisté HTML/CSS/JS + Python 3 stdlib. Nepř
     testuje se v Node), `view-state.js` vybraný rok a filtry,
   - `views.js` stránky (`render*()` vrací HTML string) a router podle `location.hash` (`#/vinice/<id>` …),
   - `dialog.js` jediný dialog (`openForm`), `forms/*.js` jednotlivé formuláře, `import-registr-vinic.js`,
+    `statistics.js` statistika výsadby (`#/statistika`, současný stav bez ohledu na vybraný rok),
     `print-card.js` karta vinice k tisku (`#/tisk/<id>`, styly v `@media print`),
   - `actions.js` akce přes delegované `data-action` atributy a obsluha událostí, `main.js` spuštění.
   Sdílený stav (`db`, `selectedYear`, `workersPeriod`) se z jiných modulů jen čte; přepisuje se přes setter

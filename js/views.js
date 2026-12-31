@@ -5,6 +5,7 @@ import { sync } from './storage.js';
 import { registry } from './registry-por.js';
 import { availableYears, currentYear, inYear, monthOptions, selectedYear, workFilters, workersPeriod, yearLabel } from './view-state.js';
 import { renderPrintCard } from './print-card.js';
+import { renderStatistics } from './statistics.js';
 import { declarationReminder, pressYield, renderHarvestDeclaration, varietyColor } from './harvest-declaration.js';
 
 export function workItem(w, { showVineyard = true } = {}) {
@@ -219,6 +220,7 @@ export function renderVineyards() {
     <div class="page-head">
       <h1>Vinice</h1>
       <div class="actions-row">
+        <a class="btn" href="#/statistika">Statistika</a>
         <a class="btn" href="#/prohlaseni">Prohlášení o produkci</a>
         <button class="btn primary" data-action="new-vineyard">+ Přidat vinici</button>
       </div>
@@ -631,6 +633,7 @@ export const routes = {
   nastaveni: renderSettings,
   tisk: id => renderPrintCard(id),
   prohlaseni: renderHarvestDeclaration,
+  statistika: renderStatistics,
 };
 
 export function render() {

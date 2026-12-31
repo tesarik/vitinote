@@ -15,11 +15,11 @@ const WHITE = ['Ryzlink rýnský', 'Ryzlink vlašský', 'Veltlínské zelené', 
   'Müller Thurgau', 'Müller-Thurgau', 'Rulandské bílé', 'Rulandské šedé', 'Chardonnay', 'Sauvignon', 'Sauvignon blanc', 'Pálava',
   'Tramín červený', 'Muškát moravský', 'Muškát Ottonel', 'Irsai Oliver', 'Sylvánské zelené', 'Neuburské', 'Kerner', 'Aurelius',
   'Děvín', 'Hibernal', 'Solaris', 'Savilon', 'Malverina', 'Muscaris', 'Souvignier gris', 'Johanniter', 'Bronner', 'Cabernet blanc',
-  'Chrupka bílá', 'Vlašský ryzlink', 'Lipka', 'Ryzlink'];
+  'Donauriesling', 'Chrupka bílá', 'Vlašský ryzlink', 'Lipka', 'Ryzlink'];
 const RED = ['Frankovka', 'Svatovavřinecké', 'Zweigeltrebe', 'Modrý Portugal', 'Rulandské modré', 'Cabernet Sauvignon',
   'Cabernet Moravia', 'Cabernet Cortis', 'Cabernet Dorsa', 'Merlot', 'André', 'Neronet', 'Dornfelder', 'Alibernet', 'Laurot',
   'Regent', 'Rubinet', 'Agni', 'Kofranka', 'Cerason', 'Sevar', 'Nativa', 'Fratava', 'Gamay', 'Blauburger', 'Acolon', 'Pinot noir',
-  'Rosa', 'Mery'];
+  'Rosa', 'Mery', 'Roesler'];
 const KNOWN = new Map([...WHITE.map(n => [fold(n), 'white']), ...RED.map(n => [fold(n), 'red'])]);
 
 // Barva odrůdy: ruční volba uživatele, jinak seznam, jinak podle slova „modrý“ v názvu; neznámá → null.

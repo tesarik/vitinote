@@ -1159,6 +1159,32 @@ test('přehled: připomínka prohlášení o produkci od 15. 12. do 15. 1.', () 
   },
 }));
 
+test('statistika výsadby: odrůdy, barva, stáří a hustota bez pozemků v přípravě', () => withApp(async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 6, 15, 10));
+  await page.goto(page.url().replace(/#.*$/, '') + '#/vinice');
+  await page.click('a[href="#/statistika"]');
+  await page.waitForSelector('#stat-varieties');
+  assert.match(await text(page, '.stats'), /^2 ha výměra vinic 3 odrůd 7 000 keřů 4 000 keřů na ha v průměru$/);
+  // Stejná odrůda ve dvou vinicích (i s jiným zápisem) se sečte, příprava chybí.
+  assert.match(await text(page, '#stat-varieties'),
+    /^Odrůdy podle výměry Müller Thurgau 1 ha · 50 % 5 000 keřů · Horní, Dolní Frankovka 0,75 ha · 38 % 2 000 keřů · Horní Novinka X 0,25 ha · 13 % Dolní$/);
+  assert.equal(await text(page, '#stat-colors'), 'Bílé a modré Bílé odrůdy 1 ha · 50 % Modré odrůdy 0,75 ha · 38 % Neznámá barva 0,25 ha · 13 %');
+  assert.equal(await text(page, '#stat-ages'), 'Stáří výsadby do 4 let 0,5 ha · 25 % 20–29 let 1,25 ha · 63 % bez roku výsadby 0,25 ha · 13 %');
+  assert.equal(await text(page, '#stat-density'), 'Hustota výsadby (keřů na ha) Dolní 6 000 jen z odrůd s výměrou i počtem keřů Horní 3 200');
+  assert.deepEqual(await page.$$eval('#stat-varieties .bar span', e => e.map(x => x.style.width)), ['100%', '75%', '25%']);
+  await page.click('#stat-density a >> nth=0');
+  await page.waitForSelector('main h1:has-text("Dolní")');
+}, {
+  initialData: {
+    version: 1, workers: [], products: [], works: [],
+    vineyards: [
+      { id: 'v1', name: 'Horní', area: 1.25, varieties: [{ name: 'Müller Thurgau', area: 0.5, vines: 2000, year: '2000' }, { name: 'Frankovka', area: 0.75, vines: 2000, year: '2000' }] },
+      { id: 'v2', name: 'Dolní', area: 0.75, varieties: [{ name: 'Müller-Thurgau', area: 0.5, vines: 3000, year: '2023' }, { name: 'Novinka X', area: 0.25 }] },
+      { id: 'v3', name: 'Pole', area: 3, stage: 'preparation', varieties: [{ name: 'Pálava', area: 3, vines: 9000 }] },
+    ],
+  },
+}));
+
 test('počet keřů: součet u vinice i za všechny vinice, příprava zvlášť', () => withApp(async ({ page }) => {
   const base = page.url().replace(/#.*$/, '');
   await page.goto(base + '#/vinice');

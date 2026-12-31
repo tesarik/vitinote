@@ -153,6 +153,9 @@ běžící ochranné lhůty, naplánované a poslední práce. Od 15. 12. do 15.
 V sekci **Data** je záloha a obnova (JSON), exporty do CSV (deník prací, evidence POR a hnojiv),
 import vinic z Registru vinic (XML z Portálu farmáře) a číselník činností.
 
+V sekci **Vinice** → „Statistika“ je přehled výsadby: výměra a keře podle odrůd, podíl bílých a modrých,
+stáří výsadby a hustota keřů na ha.
+
 V sekci **Vinice** → „Prohlášení o produkci“ jsou za rok připravené údaje pro formulář 211 Registru vinic
 (vlastní hrozny kg a víno bílé / červené v litrech podle výlisnosti z číselníku v Data, kategorie vína) k opsání
 na Portál farmáře, k tisku nebo jako CSV.
