@@ -108,6 +108,7 @@ startTime?, target?, harvest, note, progress?, vinesDone? }`. `treatedArea` je j
 Zápis běžné práce (`kind: 'work'`) je odpracovaný kus, ne dokončená vinice: `progress: 'open'|'finished'` říká, jestli je činnost
 v celé vinici hotová, `vinesDone` je nepovinný odhad keřů (nikdy z něj dokončení neodvozovat). Zápis bez `progress` (starší) se do
 postupu nepočítá. `workRuns()` skládá zápisy do kol, kolo může přejít přes konec roku.
+Stav pro uživatele (`workState`): běžná práce Plánováno / Rozpracováno / Hotovo, ošetření a sklizeň Plánováno / Provedeno.
 Tlačítka „+ Práce“ otevírají rychlý zápis (`forms/quick-work.js`); „Podrobnosti“, postřik a sklizeň přejdou do `workForm` s `draft`.
 
 Nová práce do více vinic = samostatný záznam pro každou; hodiny lidí i strojů se zadávají celkem a při uložení

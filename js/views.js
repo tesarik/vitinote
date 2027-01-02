@@ -1,15 +1,15 @@
 // Stránky aplikace (render* vrací HTML) a router podle location.hash.
 import { $, $$, addDays, byId, daysBetween, esc, fmtDate, fmtMonth, fmtNum, fold, isoWeek, isPlanned, numVal, options, sortByName, thisMonth, today, weekday, WEEKDAYS } from './util.js';
-import { ACTIVITY_KINDS, activityName, db, fmtWorkDate, harvestKg, harvestLabel, harvestSummary, inPeriod, isPrep, machineName, periodRange, periodShare, phiInfo, placeName, plantedVineyards, productAmount, productsSummary, productStatus, sortVineyards, sortWorksDesc, stockOf, unitPrice, varietyNames, vineCount, vinesLabel, vineyardCosts, vineyardName, vName, workEnd, workerName, workHours, workSearchText } from './data.js';
+import { ACTIVITY_KINDS, activityName, db, fmtWorkDate, harvestKg, harvestLabel, harvestSummary, inPeriod, isPrep, machineName, periodRange, periodShare, phiInfo, placeName, plantedVineyards, productAmount, productsSummary, productStatus, sortVineyards, sortWorksDesc, stockOf, unitPrice, varietyNames, vineCount, vinesLabel, vineyardCosts, vineyardName, vName, kindOf, workEnd, workerName, workHours, workSearchText } from './data.js';
 import { sync } from './storage.js';
 import { registry } from './registry-por.js';
 import { availableYears, currentYear, inYear, monthOptions, selectedYear, workFilters, workersPeriod, yearLabel } from './view-state.js';
-import { renderOpenRuns, renderProgress } from './progress.js';
+import { openWorkIds, renderOpenRuns, renderProgress } from './progress.js';
 import { renderPrintCard } from './print-card.js';
 import { renderStatistics } from './statistics.js';
 import { declarationReminder, pressYield, renderHarvestDeclaration, varietyColor } from './harvest-declaration.js';
 
-export function workItem(w, { showVineyard = true } = {}) {
+export function workItem(w, { showVineyard = true, open = openWorkIds() } = {}) {
   const hours = workHours(w);
   const people = (w.workers || []).map(e => workerName(e.workerId)).join(', ');
   const meta = [
@@ -28,6 +28,7 @@ export function workItem(w, { showVineyard = true } = {}) {
       <div class="item-main">
         <div class="item-title">
           <span class="badge${isPlanned(w) ? ' planned' : ''}">${esc(activityName(w))}${isPlanned(w) ? ' · plán' : ''}</span>
+          ${open.has(w.id) ? '<span class="badge warn">rozpracováno</span>' : ''}
           ${showVineyard ? esc(vineyardName(w.vineyardId)) : ''}
         </div>
         <div class="item-meta">${meta}</div>
@@ -35,14 +36,15 @@ export function workItem(w, { showVineyard = true } = {}) {
       </div>
       <div class="item-actions">
         ${isPlanned(w)
-          ? `<button class="btn sm ok" data-action="complete-work" data-id="${w.id}" title="Označit jako provedené dnes">✓ Hotovo</button>`
+          ? `${kindOf(w) === 'work' ? `<button class="btn sm" data-action="complete-work" data-progress="open" data-id="${w.id}" title="Dnes začato, vinice zatím není celá hotová">Začít</button>` : ''}
+             <button class="btn sm ok" data-action="complete-work" data-id="${w.id}" title="Označit jako provedené dnes">✓ Hotovo</button>`
           : `<button class="btn sm" data-action="copy-work" data-id="${w.id}" title="Zapsat stejnou práci znovu">Kopie</button>`}
       </div>
     </li>`;
 }
 
-export const workList = (works, opts) => works.length
-  ? `<ul class="list">${works.map(w => workItem(w, opts)).join('')}</ul>`
+export const workList = (works, opts, open = openWorkIds()) => works.length
+  ? `<ul class="list">${works.map(w => workItem(w, { ...opts, open })).join('')}</ul>`
   : `<p class="empty">Žádné záznamy.</p>`;
 
 export function renderYearSelect() {
@@ -132,11 +134,12 @@ export function renderDashboard() {
 export function renderWorks() {
   const f = workFilters;
   const period = f.month ? `${selectedYear}-${f.month}` : selectedYear;
+  const open = f.status === 'open' ? openWorkIds() : null;
   const works = sortWorksDesc(db.works.filter(w =>
     (!f.vineyardId || w.vineyardId === f.vineyardId) &&
     (!f.activityId || w.activityId === f.activityId) &&
     inPeriod(w, period) &&
-    (!f.status || (f.status === 'planned') === isPlanned(w)) &&
+    (!f.status || (f.status === 'open' ? open.has(w.id) : (f.status === 'planned') === isPlanned(w))) &&
     (!f.q || fold(f.q).split(/\s+/).every(word => workSearchText(w).includes(word)))
   ));
   const hours = works.filter(w => !isPlanned(w)).reduce((s, w) => s + workHours(w) * periodShare(w, period), 0);
@@ -158,7 +161,7 @@ export function renderWorks() {
       <select data-filter="vineyardId">${options(sortVineyards(db.vineyards).map(v => ({ id: v.id, name: vName(v) })), f.vineyardId, { empty: 'Všechny vinice' })}</select>
       <select data-filter="activityId">${options(db.activities, f.activityId, { empty: 'Všechny činnosti' })}</select>
       <select data-filter="month" aria-label="Měsíc">${monthOptions(f.month, 'Celý rok')}</select>
-      <select data-filter="status">${options([{ id: 'done', name: 'Provedené' }, { id: 'planned', name: 'Plánované' }], f.status, { empty: 'Provedené i plánované' })}</select>
+      <select data-filter="status">${options([{ id: 'planned', name: 'Plánované' }, { id: 'open', name: 'Rozpracované vinice' }, { id: 'done', name: 'Všechny zapsané' }], f.status, { empty: 'Všechny stavy' })}</select>
     </div>
     <p class="muted small" data-q="${esc(f.q)}">${works.length} záznamů · ${fmtNum(hours, 1)} odpracovaných hodin</p>
     ${f.view === 'calendar' ? renderWorksCalendar(works, period) : `<div class="card">${workList(works)}</div>`}`;

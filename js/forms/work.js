@@ -1,6 +1,6 @@
 // Formulář práce: pracovníci, přípravky s povoleným použitím, sklizeň po odrůdách.
 import { $, $$, byId, daysBetween, esc, fmtDate, fmtNum, numVal, options, parseNum, sortByName, splitByArea, toast, today, uid } from '../util.js';
-import { db, HARVEST_COLORS, phiInfo, placeName, productStatus, selectableActivities, sprayDates, vineCount, vineyardName, workPlaces } from '../data.js';
+import { db, HARVEST_COLORS, phiInfo, placeName, PROGRESS_NAMES, productStatus, selectableActivities, sprayDates, vineCount, vineyardName, workPlaces, workState } from '../data.js';
 import { convertDose, useLabel } from '../registry-por.js';
 import { selectedYear, setYear } from '../view-state.js';
 import { form, openForm } from '../dialog.js';
@@ -115,15 +115,18 @@ function sprayWarnings(products, vineyardIds, date, bbch, excludeId) {
   return warnings;
 }
 
-// Postup běžné práce: pokračuje se / celá vinice hotová a nepovinný počet hotových keřů.
-export const progressFields = data => `
-  <fieldset id="progress-section">
-    <legend>Je vinice hotová?</legend>
-    <div class="picks">${[['open', 'Pokračuje se'], ['finished', 'Celá vinice hotová']].map(([id, name]) =>
-      `<label class="pick"><input type="radio" name="progress" value="${id}"${id === data.progress ? ' checked' : ''}><span>${name}</span></label>`).join('')}</div>
-    <div class="field"><label>Hotových keřů <span class="muted">(nepovinné, stačí odhad)</span></label>
-      <input name="vinesDone" inputmode="numeric" value="${numVal(data.vinesDone)}"></div>
-  </fieldset>`;
+// Nepovinný počet hotových keřů u běžné práce.
+export const vinesDoneField = (value = null) => `
+  <div class="field" id="vines-done"><label>Hotových keřů <span class="muted">(nepovinné, stačí odhad)</span></label>
+    <input name="vinesDone" inputmode="numeric" value="${numVal(value)}"></div>`;
+
+// Nabídka stavů podle činnosti. „Provedeno“ bez postupu jen u ošetření a sklizně, nebo u staršího zápisu, který ho tak má.
+const stateOptions = (kind, selected, legacy) => options([
+  { id: 'planned', name: 'Plánováno' },
+  ...(kind === 'work'
+    ? [...Object.entries(PROGRESS_NAMES).map(([id, name]) => ({ id, name })), ...(legacy ? [{ id: 'done', name: 'Provedeno (bez stavu)' }] : [])]
+    : [{ id: 'done', name: 'Provedeno' }]),
+], selected);
 
 // Počet keřů jde zadat jen u jedné vinice.
 export function syncVinesDone() {
@@ -165,8 +168,10 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false, dr
     ? { ...structuredClone(src), id: undefined, date: today(), dateTo: null, status: 'done', progress: 'open', vinesDone: null }
     : (w || { date: today(), status: planned ? 'planned' : 'done', vineyardId, activityId: selectableActivities()[0]?.id, ...draft });
   const checkedIds = draft?.vineyardIds ?? [data.vineyardId];
-  // Starší provedené zápisy stav postupu nemají a bez výběru ho ani nedostanou.
-  const progress = data.progress ?? (isNew || data.status === 'planned' ? 'open' : '');
+  // Starší provedené zápisy běžné práce stav postupu nemají a bez výběru ho ani nedostanou.
+  const kindById = id => byId(db.activities, id)?.kind;
+  const legacy = !isNew && kindById(data.activityId) === 'work' && workState(data) === 'done';
+  const firstState = isNew && data.status === 'done' ? data.progress ?? 'open' : workState(data);
 
   if (!db.vineyards.length) {
     toast('Nejdřív přidej aspoň jednu vinici.');
@@ -188,10 +193,8 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false, dr
         <div class="field"><label>Datum (od) *</label><input type="date" name="date" required value="${data.date}"></div>
         <div class="field"><label>Do <span class="muted">(nepovinné)</span></label><input type="date" name="dateTo" value="${data.dateTo ?? ''}" min="${data.date}"></div>
       </div>
-      <div class="grid2">
-        <div class="field"><label>Činnost *</label><select name="activityId">${options(selectableActivities(data.activityId), data.activityId)}</select></div>
-        <div class="field"><label>Stav</label><select name="status">${options([{ id: 'done', name: 'Provedeno' }, { id: 'planned', name: 'Plánováno' }], data.status)}</select></div>
-      </div>
+      <div class="field"><label>Činnost *</label><select name="activityId">${options(selectableActivities(data.activityId), data.activityId)}</select></div>
+      <div class="field"><label>Stav</label><select name="status"></select></div>
       ${vineyardField}
       <fieldset>
         <legend>Pracovníci a hodiny <span class="small muted">(celkem za celou dobu)</span></legend>
@@ -226,18 +229,23 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false, dr
         <button type="button" class="btn sm" data-action="add-harvest-row">+ odrůda</button>
         <p class="small muted" id="harvest-hint"></p>
       </fieldset>
-      ${progressFields({ progress, vinesDone: data.vinesDone })}
+      ${vinesDoneField(data.vinesDone)}
       <div class="field"><label>Poznámka</label><textarea name="note">${esc(data.note)}</textarea></div>`,
     onInit: () => {
       const typeSel = $('select[name=activityId]', form);
+      const stateSel = $('[name=status]', form);
+      let state = firstState;
       const sync = () => {
-        const kind = byId(db.activities, typeSel.value)?.kind;
+        const kind = kindById(typeSel.value);
+        // Při změně činnosti stav převést: provedeno ↔ rozpracováno / hotovo.
+        const shown = state === 'planned' ? state : kind !== 'work' ? 'done' : state === 'done' && !legacy ? 'open' : state;
+        stateSel.innerHTML = stateOptions(kind, shown, legacy);
         $('#products-section').hidden = kind !== 'spray';
         $('#harvest-section').hidden = kind !== 'harvest';
-        $('#progress-section').hidden = kind !== 'work' || $('[name=status]', form).value !== 'done';
+        $('#vines-done').hidden = kind !== 'work' || shown === 'planned';
       };
       typeSel.addEventListener('change', sync);
-      $('[name=status]', form).addEventListener('change', sync);
+      stateSel.addEventListener('change', () => { state = stateSel.value; sync(); });
       sync();
       form.dataset.workId = isNew ? '' : w.id;
       const dateFrom = $('[name=date]', form);
@@ -267,6 +275,7 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false, dr
       if (!vineyardIds.length || !vineyardIds[0]) { toast('Vyber aspoň jednu vinici.'); return false; }
 
       const activityId = get('activityId');
+      const state = get('status');
       const kind = byId(db.activities, activityId)?.kind;
       if (!kind) { toast('Vyber činnost.'); return false; }
       if (kind === 'harvest' && vineyardIds.length > 1) { toast('Sklizeň zapisuj pro každou vinici zvlášť.'); return false; }
@@ -303,14 +312,14 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false, dr
       const warnings = sprayWarnings(products, vineyardIds, get('date'), bbch, isNew ? undefined : w.id);
       if (warnings.length && !confirm(`${warnings.join('\n')}\n\nOpravdu zapsat?`)) return false;
       // Sklizeň v ochranné lhůtě.
-      if (kind === 'harvest' && get('status') === 'done') {
+      if (kind === 'harvest' && state !== 'planned') {
         const block = phiInfo(vineyardIds[0], { at: get('date'), excludeId: isNew ? undefined : w.id });
         if (block && block.until > get('date') && !confirm(`Na vinici běží ochranná lhůta do ${fmtDate(block.until)} (${block.product.name}, ošetřeno ${fmtDate(block.date)}). Opravdu zapsat sklizeň?`)) return false;
       }
-      const tracked = kind === 'work' && get('status') === 'done';
+      const tracked = kind === 'work' && state !== 'planned';
       const fields = {
         date: get('date'), dateTo: get('dateTo') && get('dateTo') !== get('date') ? get('dateTo') : null,
-        status: get('status'), activityId, workers, machines, products,
+        status: state === 'planned' ? 'planned' : 'done', activityId, workers, machines, products,
         treatedArea: hasProducts && vineyardIds.length === 1 && treated != null && treated !== fullArea ? treated : null,
         water: hasProducts ? parseNum(get('water')) : null,
         bbch: hasProducts ? bbch : null,
@@ -322,7 +331,7 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false, dr
               .filter(h => h.kg != null || h.sugar != null)
           : [],
         note: get('note'),
-        progress: (tracked && get('progress')) || undefined,
+        progress: tracked && state !== 'done' ? state : undefined,
         vinesDone: tracked && vineyardIds.length === 1 ? parseNum(get('vinesDone')) : null,
       };
 

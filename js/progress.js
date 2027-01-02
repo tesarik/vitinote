@@ -24,6 +24,8 @@ export function workRuns(works = db.works) {
   }
   return runs;
 }
+// Zápisy, jejichž vinice je stále rozpracovaná (zápis 'open' z už dokončeného kola sem nepatří).
+export const openWorkIds = () => new Set(workRuns().filter(r => !r.finished).flatMap(r => r.works.map(w => w.id)));
 const lastOf = run => run.works.at(-1);
 const byLastDesc = (a, b) => workEnd(lastOf(b)).localeCompare(workEnd(lastOf(a)));
 

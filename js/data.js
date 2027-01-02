@@ -101,6 +101,9 @@ export const harvestSummary = w => (w.harvest || []).map(h => [
 export const activityOf = w => byId(db.activities, w.activityId);
 export const activityName = w => activityOf(w)?.name ?? '(smazaná činnost)';
 export const kindOf = w => activityOf(w)?.kind ?? 'work';
+// Stav práce pro zobrazení: běžná práce je plánovaná, rozpracovaná nebo hotová; 'done' = provedené ošetření, sklizeň a starší zápis bez stavu.
+export const workState = w => (isPlanned(w) ? 'planned' : kindOf(w) === 'work' && w.progress ? w.progress : 'done');
+export const PROGRESS_NAMES = { open: 'Rozpracováno', finished: 'Hotovo (celá vinice)' };
 // Činnosti pro výběr: skryté jen pokud jsou u upravované práce.
 export const selectableActivities = keepId => db.activities.filter(a => !a.hidden || a.id === keepId);
 export const workHours = w => (w.workers || []).reduce((s, e) => s + (+e.hours || 0), 0);

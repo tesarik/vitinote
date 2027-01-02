@@ -47,13 +47,13 @@ export const actions = {
   'complete-work': el => {
     const w = byId(db.works, el.dataset.id);
     w.status = 'done';
-    if (kindOf(w) === 'work') w.progress = 'finished';
+    if (kindOf(w) === 'work') w.progress = el.dataset.progress || 'finished';
     // Jednodenní práce: dnes. Vícedenní: konec dnes (začátek zůstane, pokud už proběhl).
     const t = today();
     if (w.dateTo && w.date < t) w.dateTo = t;
     else { w.date = t; w.dateTo = null; }
     save(); render();
-    toast('Označeno jako provedené.');
+    toast(w.progress === 'open' ? 'Označeno jako rozpracované.' : 'Označeno jako provedené.');
   },
   'new-vineyard': () => vineyardForm(),
   'new-prep': () => vineyardForm(null, { stage: 'preparation' }),

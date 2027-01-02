@@ -1,10 +1,10 @@
 // Rychlý zápis běžné práce: činnost, vinice, hodiny lidí a jestli je vinice hotová.
 // Ošetření a sklizeň potřebují další údaje, proto se po jejich výběru otevře podrobný formulář.
 import { $, $$, byId, esc, fold, isPlanned, parseNum, sortByName, toast, today, uid } from '../util.js';
-import { db, placeName, selectableActivities, sortWorksDesc, workPlaces } from '../data.js';
+import { db, placeName, PROGRESS_NAMES, selectableActivities, sortWorksDesc, workPlaces } from '../data.js';
 import { save } from '../storage.js';
 import { form, openForm } from '../dialog.js';
-import { addWorks, formVineyardIds, progressFields, showWorkYear, syncVinesDone, workForm } from './work.js';
+import { addWorks, formVineyardIds, showWorkYear, syncVinesDone, vinesDoneField, workForm } from './work.js';
 
 const SHOWN = 6;
 
@@ -69,7 +69,8 @@ export function quickWorkForm({ vineyardId = '', activityId = '' } = {}) {
         <div class="row row-quick-worker"><input name="new-worker" class="quick-name" placeholder="+ nové jméno" aria-label="Nový pracovník">
           <input name="new-hours" inputmode="decimal" placeholder="hodin" aria-label="Hodiny nového pracovníka"></div>
       </div></fieldset>
-      ${progressFields({ progress: 'open' })}
+      <fieldset><legend>Stav</legend>${chips('radio', 'progress', Object.entries(PROGRESS_NAMES).map(([id, name]) => ({ id, name })), 'open')}
+        ${vinesDoneField()}</fieldset>
       <div class="field"><label>Datum *</label><input type="date" name="date" required value="${today()}"></div>
       <button type="button" class="btn sm" data-action="full-work">Podrobnosti (stroje, poznámka, více dní…)</button>`,
     onInit: () => {
