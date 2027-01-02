@@ -42,8 +42,8 @@ Bez build kroku a bez závislostí: čisté HTML/CSS/JS + Python 3 stdlib. Nepř
   ve vlastním modulu (`setDb`, `setYear`, `setWorkersPeriod`). Posluchače událostí se registrují v `init*()` volaných z `main.js`,
   ne při importu. Cyklické importy (např. storage ↔ views) jsou v pořádku, dokud se importované funkce volají až za běhu.
 - `style.css` – barvy jako CSS proměnné na `:root`, tmavý režim přes `prefers-color-scheme`. Mobile-first.
-- `server.py` – obsluhuje jen soubory ze seznamu `STATIC_FILES` a moduly `js/**.js`, `GET/PUT /api/data` a registr přípravků (`GET /api/por`,
-  `POST /api/por/update`). Zápis je atomický, předchozí verze dat jako `.bak`.
+- `server.py` – obsluhuje jen soubory ze seznamu `STATIC_FILES` a moduly `js/**.js`, `GET/POST /api/data` (aplikace ukládá přes POST, PUT zůstává funkční)
+  a registr přípravků (`GET /api/por`, `POST /api/por/update`, `POST /api/por/upload`). Zápis je atomický, předchozí verze dat jako `.bak`.
 - `api.php` + `php/lib.php`, `php/por_registry.php` – PHP verze serveru pro webhosting (Wedos). **Stejné API, stejné soubory
   (`vitinote.json`, `heslo.json`, `por-reva.json`, `zalohy/`) a stejný formát hesla a cookie jako Python verze.** Změnu API
   vždy udělat v obou. Směrování: `.htaccess` (Apache) / `php/router.php` (`php -S`, `bin/vitinote --php`, testy).
@@ -71,7 +71,7 @@ Změny tvaru dat řešit migrací v `normalizeDb()`, která se volá při načte
 Migrace musí být idempotentní. Pokud mění data, která může uživatel později sám upravit (např. jména vinic), musí proběhnout
 jen jednou: zaznamenat ji v `db.migrated` (např. `regNoNames`) a v `emptyDb()` ji rovnou označit jako hotovou.
 
-Vinice: `{ id, name, alias?, area (ha), varieties, regNo?, ku?, parcels?, dpb?, plantedYear?, plantedDate?, note, stage? }`.
+Vinice: `{ id, name, alias?, area (ha), varieties, regNo?, ku?, parcels?, dpb?, plantedYear?, plantedDate?, note, stage?, wineCategory? }`.
 
 Pozemek v přípravě na výsadbu je vinice se `stage: 'preparation'` (`isPrep`), navíc má `plannedPlanting` (YYYY-MM) a plánované
 odrůdy s `rootstock` a `vines`. Nepočítá se do výměry vinic. Akce Vysadit (`plantForm`) smaže `stage` a nastaví `plantedDate`, práce zůstanou.
@@ -183,7 +183,7 @@ Vinice se párují podle `regNo` a u ručně založených vinic podle kódu blok
   (`828112607/2`), ne čtvercem a kódem. Uživatel to nechal být; neoficiální rozhraní nepoužívat.
 - Evidence POR (2026-10): prováděcí nař. (EU) 2023/564 platí od 1. 1. 2026 pro všechny profesionální uživatele – záznamy
   elektronicky, strojově čitelně, do 30 dní; obsah: přípravek + číslo povolení, datum (+ čas zahájení), dávka/ha, díl LPIS,
-  ošetřená plocha, plodina s kódem EPPO, BBCH. Nař. (EU) 2025/2203 dovoluje státům odklad převodu do 1. 1. 2027.
+  ošetřená plocha, plodina s kódem EPPO, BBCH. Odklad převodu, který státům dovolilo nař. (EU) 2025/2203, skončil 1. 1. 2027.
   ČR: předávání XML (příloha č. 5 vyhl. 200/2023 Sb.) do JUDPOR / EPH na Portálu farmáře je povinné jen nad 200 ha
   (orná půda + vinice + chmelnice + sady). Uživatel má ~4 ha, takže stačí CSV export; XML pro JUDPOR není implementované.
 - Uživatel má aplikaci na Wedosu v podsložce domény (2026-10; adresu do veřejného repa nepsat). Před webem je WEDOS CDN (hlavičky `x-cdn-*`),
@@ -194,7 +194,7 @@ Vinice se párují podle `regNo` a u ručně založených vinic podle kódu blok
   v zabudovaném prohlížeči (pruh s ✕ a adresou, vlastní cookies), takže se přihlášení v aplikaci neudrželo. Proto se
   přihlašuje i odhlašuje přes `fetch` a pak `location.replace()`. Cookie má `SameSite=Lax` (Strict iOS při spuštění z plochy
   neposílá). Neměnit zpět na obyčejné odeslání formuláře ani na `Strict`; `login.html` musí odkazovat na manifest.
-- Heslo běží po HTTP (bez TLS) – v místní síti jde odposlechnout. Pro přístup z internetu by byl potřeba HTTPS (např. reverzní proxy).
+- `server.py` (`--lan`) běží po HTTP bez TLS – heslo jde v místní síti odposlechnout. Přístup z internetu řeší PHP verze na webhostingu s HTTPS.
 
 ## Na co myslet
 
