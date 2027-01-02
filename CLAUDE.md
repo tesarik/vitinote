@@ -109,6 +109,8 @@ Zápis běžné práce (`kind: 'work'`) je odpracovaný kus, ne dokončená vini
 v celé vinici hotová, `vinesDone` je nepovinný odhad keřů (nikdy z něj dokončení neodvozovat). Zápis bez `progress` (starší) se do
 postupu nepočítá. `workRuns()` skládá zápisy do kol, kolo může přejít přes konec roku.
 Stav pro uživatele (`workState`): běžná práce Plánováno / Rozpracováno / Hotovo, ošetření a sklizeň Plánováno / Provedeno.
+Naplánovanou běžnou práci jde na kartě jen začít („Začít“ → `open`) nebo rovnou dokončit („✓ Hotovo“ → `finished`), akce `complete-work`;
+rozpracované kolo ukončí `finish-run`. Nové stavy vždy promítnout do obou formulářů, seznamu i filtru.
 Tlačítka „+ Práce“ otevírají rychlý zápis (`forms/quick-work.js`); „Podrobnosti“, postřik a sklizeň přejdou do `workForm` s `draft`.
 
 Nová práce do více vinic = samostatný záznam pro každou; hodiny lidí i strojů se zadávají celkem a při uložení
@@ -130,6 +132,7 @@ podává se do 15. 1.). Uživatel vše zpracovává sám, proto 211 a ne prohlá
 s nulou): vlastní hrozny kg z provedených sklizní roku, víno bílé / červené l = kg × výlisnost (`pressYield: { white, red }`,
 číselník v Data, výchozí 0,7), mošt a ostatní 0, kategorie vína (`vineyard.wineCategory`: chop, chzo, odrudove, bez, ostatni).
 Podává se ručně na Portálu farmáře (webové služby pro něj nejsou), aplikace připraví čísla a CSV ve sloupcích formuláře.
+Termín připomíná od 15. 12. do 15. 1. karta na Přehledu (`declarationReminder`).
 Příloha 212 (nákupy hroznů od dodavatelů) zatím není. Barva odrůdy `varietyColor()`: ruční volba
 `varietyColors: { <fold(název)>: 'white'|'red' }`, jinak vestavěný seznam. Řádek sklizně může být místo odrůdy souhrn barvy
 (`{ variety: '', color: 'white'|'red' }`, ve formuláři hodnota `#white` / `#red`); zobrazení přes `harvestLabel(h)`.
