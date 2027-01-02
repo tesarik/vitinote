@@ -14,7 +14,9 @@ export function openForm({ title, body, onSubmit, onDelete, onInit }) {
   currentSubmit = onSubmit;
   currentDelete = onDelete || null;
   $('#dlg-delete').hidden = !onDelete;
-  dlg.showModal();
+  // Formulář může přejít v jiný (rychlý zápis → podrobný), dialog je pak už otevřený.
+  if (!dlg.open) dlg.showModal();
+  $('#dlg-body').scrollTop = 0;
   onInit?.();
   const first = $('input:not([type=hidden]):not([type=checkbox]), select, textarea', form);
   if (first && window.matchMedia('(pointer: fine)').matches) first.focus();

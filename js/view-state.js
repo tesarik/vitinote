@@ -24,6 +24,11 @@ export function setYear(year) {
 export function setWorkersPeriod(period) {
   workersPeriod = period;
 }
+// Činnost vybraná na stránce Postup prací ('' = naposledy zapsaná).
+export let progressActivity = '';
+export function setProgressActivity(id) {
+  progressActivity = id;
+}
 // view: 'list' | 'calendar' (přehled po týdnech).
 export const workFilters = { vineyardId: '', activityId: '', month: '', status: '', q: '', view: 'list' };
 // Měsíc ('01'–'12') ve vybraném roce, nebo '' = celý rok.

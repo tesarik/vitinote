@@ -1,6 +1,6 @@
 // Formulář práce: pracovníci, přípravky s povoleným použitím, sklizeň po odrůdách.
 import { $, $$, byId, daysBetween, esc, fmtDate, fmtNum, numVal, options, parseNum, sortByName, splitByArea, toast, today, uid } from '../util.js';
-import { db, HARVEST_COLORS, phiInfo, placeName, productStatus, selectableActivities, sprayDates, vineyardName, workPlaces } from '../data.js';
+import { db, HARVEST_COLORS, phiInfo, placeName, productStatus, selectableActivities, sprayDates, vineCount, vineyardName, workPlaces } from '../data.js';
 import { convertDose, useLabel } from '../registry-por.js';
 import { selectedYear, setYear } from '../view-state.js';
 import { form, openForm } from '../dialog.js';
@@ -115,12 +115,58 @@ function sprayWarnings(products, vineyardIds, date, bbch, excludeId) {
   return warnings;
 }
 
-export function workForm(w, { copy = false, vineyardId = '', planned = false } = {}) {
+// Postup běžné práce: pokračuje se / celá vinice hotová a nepovinný počet hotových keřů.
+export const progressFields = data => `
+  <fieldset id="progress-section">
+    <legend>Je vinice hotová?</legend>
+    <div class="picks">${[['open', 'Pokračuje se'], ['finished', 'Celá vinice hotová']].map(([id, name]) =>
+      `<label class="pick"><input type="radio" name="progress" value="${id}"${id === data.progress ? ' checked' : ''}><span>${name}</span></label>`).join('')}</div>
+    <div class="field"><label>Hotových keřů <span class="muted">(nepovinné, stačí odhad)</span></label>
+      <input name="vinesDone" inputmode="numeric" value="${numVal(data.vinesDone)}"></div>
+  </fieldset>`;
+
+// Počet keřů jde zadat jen u jedné vinice.
+export function syncVinesDone() {
+  const ids = formVineyardIds();
+  const input = $('[name=vinesDone]', form);
+  const total = ids.length === 1 ? vineCount(byId(db.vineyards, ids[0]) ?? {}) : 0;
+  input.disabled = ids.length > 1;
+  input.placeholder = ids.length > 1 ? 'jen u jedné vinice' : total ? `z ${fmtNum(total, 0)}` : '';
+}
+
+// Nová práce: záznam pro každou vinici. Hodiny lidí a strojů jsou zadané celkem za všechny vybrané vinice.
+export function addWorks(fields, vineyardIds) {
+  const areas = vineyardIds.map(id => byId(db.vineyards, id)?.area);
+  const split = entries => entries.map(e => splitByArea(e.hours, areas));
+  const workerParts = split(fields.workers), machineParts = split(fields.machines);
+  const withPart = (entries, parts, i) => entries.map((e, n) => ({ ...e, hours: parts[n][i] }));
+  vineyardIds.forEach((vineyardId, i) => {
+    db.works.push({
+      ...structuredClone(fields), id: uid(), vineyardId, created: Date.now(),
+      ...(vineyardIds.length > 1 && { workers: withPart(fields.workers, workerParts, i), machines: withPart(fields.machines, machineParts, i) }),
+    });
+  });
+  toast(vineyardIds.length > 1 ? `Zapsáno do ${vineyardIds.length} vinic.` : 'Práce zapsána.');
+}
+
+// Ať práce po uložení nezmizí z obrazovky: přepnout na její rok.
+export function showWorkYear(date) {
+  const workYear = date.slice(0, 4);
+  if (workYear === selectedYear) return;
+  setYear(workYear);
+  toast(`Uloženo do roku ${workYear} – přepínám na něj.`);
+}
+
+// `draft` = rozepsané hodnoty z rychlého zápisu (vineyardIds může být víc).
+export function workForm(w, { copy = false, vineyardId = '', planned = false, draft = null } = {}) {
   const isNew = !w || copy;
   const src = w || {};
   const data = copy
-    ? { ...structuredClone(src), id: undefined, date: today(), dateTo: null, status: 'done' }
-    : (w || { date: today(), status: planned ? 'planned' : 'done', vineyardId, activityId: selectableActivities()[0]?.id });
+    ? { ...structuredClone(src), id: undefined, date: today(), dateTo: null, status: 'done', progress: 'open', vinesDone: null }
+    : (w || { date: today(), status: planned ? 'planned' : 'done', vineyardId, activityId: selectableActivities()[0]?.id, ...draft });
+  const checkedIds = draft?.vineyardIds ?? [data.vineyardId];
+  // Starší provedené zápisy stav postupu nemají a bez výběru ho ani nedostanou.
+  const progress = data.progress ?? (isNew || data.status === 'planned' ? 'open' : '');
 
   if (!db.vineyards.length) {
     toast('Nejdřív přidej aspoň jednu vinici.');
@@ -131,7 +177,7 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false } =
   // U nové práce lze vybrat víc vinic najednou (vytvoří se záznam pro každou).
   const vineyardField = isNew
     ? `<fieldset><legend>Vinice *</legend><div class="checks">
-        ${workPlaces().map(v => `<label><input type="checkbox" name="vineyards" value="${v.id}"${v.id === data.vineyardId ? ' checked' : ''}> ${esc(placeName(v))}</label>`).join('')}
+        ${workPlaces().map(v => `<label><input type="checkbox" name="vineyards" value="${v.id}"${checkedIds.includes(v.id) ? ' checked' : ''}> ${esc(placeName(v))}</label>`).join('')}
        </div><p class="small muted">Při výběru více vinic se zapíše samostatný záznam pro každou – hodiny lidí a strojů zadej celkem, rozdělí se podle výměry (když u některé výměra chybí, rovným dílem).</p></fieldset>`
     : `<div class="field"><label>Vinice *</label><select name="vineyardId">${options(workPlaces().map(v => ({ id: v.id, name: placeName(v) })), data.vineyardId)}</select></div>`;
 
@@ -180,6 +226,7 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false } =
         <button type="button" class="btn sm" data-action="add-harvest-row">+ odrůda</button>
         <p class="small muted" id="harvest-hint"></p>
       </fieldset>
+      ${progressFields({ progress, vinesDone: data.vinesDone })}
       <div class="field"><label>Poznámka</label><textarea name="note">${esc(data.note)}</textarea></div>`,
     onInit: () => {
       const typeSel = $('select[name=activityId]', form);
@@ -187,13 +234,17 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false } =
         const kind = byId(db.activities, typeSel.value)?.kind;
         $('#products-section').hidden = kind !== 'spray';
         $('#harvest-section').hidden = kind !== 'harvest';
+        $('#progress-section').hidden = kind !== 'work' || $('[name=status]', form).value !== 'done';
       };
       typeSel.addEventListener('change', sync);
+      $('[name=status]', form).addEventListener('change', sync);
       sync();
       form.dataset.workId = isNew ? '' : w.id;
       const dateFrom = $('[name=date]', form);
       dateFrom.addEventListener('change', () => { $('[name=dateTo]', form).min = dateFrom.value; });
       refreshHarvestVarieties();
+      syncVinesDone();
+      $$('input[name=vineyards], select[name=vineyardId]', form).forEach(el => el.addEventListener('change', syncVinesDone));
       $$('input[name=vineyards], select[name=vineyardId], input[name=date]', form).forEach(el => el.addEventListener('change', refreshHarvestVarieties));
       // Po výběru přípravku nabídnout jeho povolená použití a předvyplnit dávku.
       $('#product-rows').addEventListener('change', e => {
@@ -256,6 +307,7 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false } =
         const block = phiInfo(vineyardIds[0], { at: get('date'), excludeId: isNew ? undefined : w.id });
         if (block && block.until > get('date') && !confirm(`Na vinici běží ochranná lhůta do ${fmtDate(block.until)} (${block.product.name}, ošetřeno ${fmtDate(block.date)}). Opravdu zapsat sklizeň?`)) return false;
       }
+      const tracked = kind === 'work' && get('status') === 'done';
       const fields = {
         date: get('date'), dateTo: get('dateTo') && get('dateTo') !== get('date') ? get('dateTo') : null,
         status: get('status'), activityId, workers, machines, products,
@@ -270,30 +322,13 @@ export function workForm(w, { copy = false, vineyardId = '', planned = false } =
               .filter(h => h.kg != null || h.sugar != null)
           : [],
         note: get('note'),
+        progress: (tracked && get('progress')) || undefined,
+        vinesDone: tracked && vineyardIds.length === 1 ? parseNum(get('vinesDone')) : null,
       };
 
-      if (isNew) {
-        // Hodiny lidí a strojů jsou zadané celkem za všechny vybrané vinice.
-        const areas = vineyardIds.map(id => byId(db.vineyards, id)?.area);
-        const split = entries => entries.map(e => splitByArea(e.hours, areas));
-        const workerParts = split(workers), machineParts = split(machines);
-        const withPart = (entries, parts, i) => entries.map((e, n) => ({ ...e, hours: parts[n][i] }));
-        vineyardIds.forEach((vineyardId, i) => {
-          db.works.push({
-            ...structuredClone(fields), id: uid(), vineyardId, created: Date.now(),
-            ...(vineyardIds.length > 1 && { workers: withPart(workers, workerParts, i), machines: withPart(machines, machineParts, i) }),
-          });
-        });
-        toast(vineyardIds.length > 1 ? `Zapsáno do ${vineyardIds.length} vinic.` : 'Práce zapsána.');
-      } else {
-        Object.assign(w, fields, { vineyardId: vineyardIds[0] });
-      }
-      // Ať práce po uložení nezmizí z obrazovky: přepnout na její rok.
-      const workYear = fields.date.slice(0, 4);
-      if (workYear !== selectedYear) {
-        setYear(workYear);
-        toast(`Uloženo do roku ${workYear} – přepínám na něj.`);
-      }
+      if (isNew) addWorks(fields, vineyardIds);
+      else Object.assign(w, fields, { vineyardId: vineyardIds[0] });
+      showWorkYear(fields.date);
     },
     onDelete: isNew ? null : () => {
       if (!confirm('Smazat tento záznam práce?')) return false;

@@ -36,7 +36,7 @@ Bez build kroku a bez závislostí: čisté HTML/CSS/JS + Python 3 stdlib. Nepř
   - `views.js` stránky (`render*()` vrací HTML string) a router podle `location.hash` (`#/vinice/<id>` …),
   - `dialog.js` jediný dialog (`openForm`), `forms/*.js` jednotlivé formuláře, `import-registr-vinic.js`,
     `statistics.js` statistika výsadby (`#/statistika`, současný stav bez ohledu na vybraný rok),
-    `print-card.js` karta vinice k tisku (`#/tisk/<id>`, styly v `@media print`),
+    `progress.js` rozpracované práce a postup (`#/postup`), `print-card.js` karta vinice k tisku (`#/tisk/<id>`, styly v `@media print`),
   - `actions.js` akce přes delegované `data-action` atributy a obsluha událostí, `main.js` spuštění.
   Sdílený stav (`db`, `selectedYear`, `workersPeriod`) se z jiných modulů jen čte; přepisuje se přes setter
   ve vlastním modulu (`setDb`, `setYear`, `setWorkersPeriod`). Posluchače událostí se registrují v `init*()` volaných z `main.js`,
@@ -103,7 +103,12 @@ stejně jako sklizeň během běžící ochranné lhůty.
 
 Práce: `{ id, vineyardId, activityId, date, dateTo?, status: 'done'|'planned', workers: [{ workerId, hours }],
 machines: [{ machineId, hours }], products: [{ productId, dose, useId?, pest?, phi?, phiDays? }], treatedArea?, water?, bbch?,
-startTime?, target?, harvest, note }`. `treatedArea` je jen u postřiku jedné vinice, když nejde o celou výměru (`treatedArea(w)`).
+startTime?, target?, harvest, note, progress?, vinesDone? }`. `treatedArea` je jen u postřiku jedné vinice, když nejde o celou výměru (`treatedArea(w)`).
+
+Zápis běžné práce (`kind: 'work'`) je odpracovaný kus, ne dokončená vinice: `progress: 'open'|'finished'` říká, jestli je činnost
+v celé vinici hotová, `vinesDone` je nepovinný odhad keřů (nikdy z něj dokončení neodvozovat). Zápis bez `progress` (starší) se do
+postupu nepočítá. `workRuns()` skládá zápisy do kol, kolo může přejít přes konec roku.
+Tlačítka „+ Práce“ otevírají rychlý zápis (`forms/quick-work.js`); „Podrobnosti“, postřik a sklizeň přejdou do `workForm` s `draft`.
 
 Nová práce do více vinic = samostatný záznam pro každou; hodiny lidí i strojů se zadávají celkem a při uložení
 se rozdělí podle výměry (`splitByArea`), při chybějící výměře rovným dílem.

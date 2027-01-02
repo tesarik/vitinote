@@ -150,6 +150,10 @@ a v cizích sítích `--lan` nespouštěj.
 běžící ochranné lhůty, naplánované a poslední práce. Od 15. 12. do 15. 1. připomíná termín prohlášení o produkci. Klepnutím na dlaždici se otevře příslušná sekce
 (vinice → Vinice, hodiny → Lidé, práce → Práce).
 
+Tlačítko **+ Práce** otevře rychlý zápis: činnost, vinice, hodiny lidí a jestli je vinice hotová, nebo se pokračuje
+(počet hotových keřů je nepovinný). Ostatní údaje jsou pod „Podrobnosti“, u postřiku a sklizně se podrobný formulář otevře sám.
+Rozpracované práce jsou na Přehledu, **Práce** → „Postup“ ukazuje u činnosti hotové, rozpracované a nezačaté vinice.
+
 V sekci **Data** je záloha a obnova (JSON), exporty do CSV (deník prací, evidence POR a hnojiv),
 import vinic z Registru vinic (XML z Portálu farmáře) a číselník činností.
 

@@ -1,9 +1,9 @@
 // Akce tlačítek (data-action) a obsluha událostí ve stránce.
 import { $, $$, byId, download, fmtDate, fmtNum, fold, isPlanned, numVal, parseNum, toast, toCsv, today } from './util.js';
-import { activityName, db, emptyDb, EPPO_VINE, harvestKg, harvestSummary, inPeriod, isPrep, machineName, normalizeDb, productAmount, productsSummary, setDb, sortWorksDesc, treatedArea, vineyardName, vName, workerName, workHours } from './data.js';
+import { activityName, db, emptyDb, EPPO_VINE, harvestKg, harvestSummary, inPeriod, isPrep, kindOf, machineName, normalizeDb, productAmount, productsSummary, setDb, sortWorksDesc, treatedArea, vineyardName, vName, workerName, workHours } from './data.js';
 import { save } from './storage.js';
 import { findPor, loadRegistry, refreshLinkedProducts } from './registry-por.js';
-import { setWorkersPeriod, setYear, workFilters } from './view-state.js';
+import { setProgressActivity, setWorkersPeriod, setYear, workFilters } from './view-state.js';
 import { render } from './views.js';
 import { closeForm, dlg, form } from './dialog.js';
 import { deleteVineyard, plantForm, varietyRow, vineyardForm } from './forms/vineyard.js';
@@ -11,10 +11,13 @@ import { workerForm } from './forms/worker.js';
 import { activityForm } from './forms/activity.js';
 import { fillProductFromPor, productForm } from './forms/product.js';
 import { formVarietyNames, harvestRow, machineRow, productRow, workerRow, workForm } from './forms/work.js';
+import { quickToFull, quickWorkForm } from './forms/quick-work.js';
 import { importRegistryPreview, parseRegistryXml } from './import-registr-vinic.js';
 import { machineForm } from './forms/machine.js';
 import { purchaseForm } from './forms/purchase.js';
 import { harvestDeclarationCsvRows } from './harvest-declaration.js';
+
+const currentVineyard = el => el.dataset.vineyard || location.hash.match(/^#\/vinice\/(.+)/)?.[1] || '';
 
 export const actions = {
   // S data-year zároveň přepne rok (připomínka prohlášení v lednu vede na loňský).
@@ -27,8 +30,16 @@ export const actions = {
   'set-year': el => { setYear(el.dataset.year); render(); },
   'close-dialog': closeForm,
   // Bez data-vineyard (tlačítko v záhlaví) se v detailu vinice předvybere ta vinice.
+  'quick-work': el => quickWorkForm({ vineyardId: currentVineyard(el), activityId: el.dataset.activity }),
+  'full-work': quickToFull,
+  // Celá vinice hotová: uzavře rozpracovanou činnost posledním zápisem.
+  'finish-run': el => {
+    byId(db.works, el.dataset.id).progress = 'finished';
+    save(); render();
+    toast('Vinice označena jako hotová. Vrátit to jde v posledním zápisu práce.');
+  },
   'new-work': el => workForm(null, {
-    vineyardId: el.dataset.vineyard || location.hash.match(/^#\/vinice\/(.+)/)?.[1] || '',
+    vineyardId: currentVineyard(el),
     planned: !!el.dataset.planned,
   }),
   'edit-work': el => workForm(byId(db.works, el.dataset.id)),
@@ -36,6 +47,7 @@ export const actions = {
   'complete-work': el => {
     const w = byId(db.works, el.dataset.id);
     w.status = 'done';
+    if (kindOf(w) === 'work') w.progress = 'finished';
     // Jednodenní práce: dnes. Vícedenní: konec dnes (začátek zůstane, pokud už proběhl).
     const t = today();
     if (w.dateTo && w.date < t) w.dateTo = t;
@@ -203,6 +215,8 @@ export function initActions() {
     } else if (t.dataset.varietyColor != null && t.value) {
       db.varietyColors = { ...db.varietyColors, [fold(t.dataset.varietyColor).trim()]: t.value };
       save(); render();
+    } else if (t.dataset.progressActivity != null) {
+      setProgressActivity(t.value); render();
     } else if (t.dataset.wineCategory != null) {
       for (const id of t.dataset.wineCategory.split(',')) {
         const v = byId(db.vineyards, id);

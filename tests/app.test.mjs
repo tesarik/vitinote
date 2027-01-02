@@ -13,6 +13,12 @@ async function importRegistry(page) {
 
 const text = async (page, sel) => (await page.innerText(sel)).replace(/\s+/g, ' ').trim();
 
+// Podrobný formulář práce přes rychlý zápis.
+async function openWorkForm(page, scope = '.topbar') {
+  await page.click(`${scope} [data-action=quick-work]`);
+  await page.click('#dlg [data-action=full-work]');
+}
+
 async function addWorker(page, name, rate) {
   await page.goto(page.url().replace(/#.*$/, '') + '#/pracovnici');
   await page.click('.page-head [data-action=new-worker]');
@@ -72,7 +78,7 @@ test('postřik do dvou vinic: hodiny, náklady, spotřeba a ochranná lhůta', (
   await page.click('#dlg button[type=submit]');
   await saved(page);
 
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   await page.selectOption('[name=activityId]', { label: 'Postřik' });
   await page.check('input[name=vineyards] >> nth=0');
   await page.check('input[name=vineyards] >> nth=1');
@@ -102,7 +108,7 @@ test('tlačítko + Práce v záhlaví předvybere vinici z detailu', () => withA
   await addVineyard(page, { name: 'Alfa' });
   await addVineyard(page, { name: 'Beta' });
   await page.getByText('Beta', { exact: true }).click();
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   const checked = await page.$$eval('input[name=vineyards]:checked', els => els.map(e => e.parentElement.textContent.trim()));
   assert.deepEqual(checked, ['Beta']);
 }));
@@ -113,7 +119,7 @@ test('sklizeň po odrůdách a souhrn v detailu vinice', () => withApp(async ({ 
   const id = readData().vineyards.find(v => v.name === 'A').id;
 
   // Sklizeň do dvou vinic najednou se odmítne.
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   await page.selectOption('[name=activityId]', { label: 'Sklizeň' });
   await page.check('input[name=vineyards] >> nth=0');
   await page.check('input[name=vineyards] >> nth=1');
@@ -122,7 +128,7 @@ test('sklizeň po odrůdách a souhrn v detailu vinice', () => withApp(async ({ 
   await page.click('#dlg [data-action=close-dialog] >> nth=0');
 
   await page.goto(page.url().replace(/#.*$/, '') + '#/vinice/' + id);
-  await page.click('main [data-action=new-work]');
+  await openWorkForm(page, 'main');
   await page.selectOption('[name=activityId]', { label: 'Sklizeň' });
   const opts = await page.$$eval('select[name=h-variety] option', o => o.map(x => x.textContent));
   assert.deepEqual(opts, ['— celá vinice —', 'Pálava', 'Sauvignon', 'Bílé hrozny (souhrn)', 'Modré hrozny (souhrn)']);
@@ -277,7 +283,7 @@ test('výběr roku přepíná práce, detail vinice, lidi i export', () => {
     assert.equal(await page.inputValue('#export-year'), '2024');
 
     // Nová práce s letošním datem při vybraném roce 2024 → přepne na letošek.
-    await page.click('.topbar [data-action=new-work]');
+    await openWorkForm(page);
     await page.check('input[name=vineyards] >> nth=0');
     await page.click('#dlg button[type=submit]');
     await saved(page);
@@ -337,7 +343,7 @@ test('číselník činností: přidání, přejmenování, skrytí, řazení a o
   await page.click('#dlg [data-action=close-dialog] >> nth=0');
 
   // Skrytá se nenabízí, nová s chováním „ošetření“ zobrazí přípravky.
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   const offered = await page.$$eval('[name=activityId] option', o => o.map(x => x.textContent));
   assert.ok(!offered.includes('Vázání') && offered.includes('Listové hnojení'));
   await page.selectOption('[name=activityId]', { label: 'Listové hnojení' });
@@ -351,10 +357,14 @@ test('číselník činností: přidání, přejmenování, skrytí, řazení a o
 }));
 
 test('převod činností ze starého pevného seznamu', () => withApp(async ({ page, readData }) => {
+  // Pevné datum: na začátku ledna by práce „před pár dny“ patřily do loňska.
+  await page.clock.setFixedTime(new Date(2026, 6, 15, 10));
+  await page.reload();
+  await saved(page);
   await page.goto(page.url().replace(/#.*$/, '') + '#/prace');
   assert.match(await text(page, '.list'), /Osečkování/);
   assert.match(await text(page, '.list'), /Zelené práce/);
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   const offered = await page.$$eval('[name=activityId] option', o => o.map(x => x.textContent));
   assert.deepEqual(offered, ['Řez', 'Vázání', 'Čištění kmínků', 'Podlom', 'Zastrkování', 'Vylamování zálistků',
     'Odlistění zóny hroznů', 'Osečkování', 'Postřik', 'Hnojení', 'Kultivace / mulčování', 'Sklizeň', 'Jiné']);
@@ -369,8 +379,8 @@ test('převod činností ze starého pevného seznamu', () => withApp(async ({ p
     version: 1, workers: [], products: [],
     vineyards: [{ id: 'v1', name: 'Vinice', area: 1, varieties: [] }],
     works: [
-      { id: 'w1', vineyardId: 'v1', date: isoDaysAgo(2), type: 'Zastřihování', status: 'done', workers: [], products: [] },
-      { id: 'w2', vineyardId: 'v1', date: isoDaysAgo(1), type: 'Zelené práce', status: 'done', workers: [], products: [] },
+      { id: 'w1', vineyardId: 'v1', date: '2026-07-13', type: 'Zastřihování', status: 'done', workers: [], products: [] },
+      { id: 'w2', vineyardId: 'v1', date: '2026-07-14', type: 'Zelené práce', status: 'done', workers: [], products: [] },
     ],
   },
 }));
@@ -408,7 +418,7 @@ test('registr ÚKZÚZ: aktualizace, přípravek z registru, použití u postřik
   assert.match(list, /Starotox 10 EC Insekticid nelze použít – zásoby šlo použít do 1\. 1\. 2021/);
 
   const spray = async (productLabel, useIndex) => {
-    await page.click('.topbar [data-action=new-work]');
+    await openWorkForm(page);
     await page.selectOption('[name=activityId]', { label: 'Postřik' });
     await page.check('input[name=vineyards] >> nth=0');
     await page.selectOption('[name=p-id]', { label: productLabel });
@@ -448,7 +458,7 @@ test('registr ÚKZÚZ: aktualizace, přípravek z registru, použití u postřik
 test('sklizeň v ochranné lhůtě: upozornění ve formuláři a potvrzení', () => withApp(async ({ page, readData, dialogs, answerDialogs }) => {
   const base = page.url().replace(/#.*$/, '');
   await page.goto(base + '#/vinice/v1');
-  await page.click('main [data-action=new-work]');
+  await openWorkForm(page, 'main');
   await page.selectOption('[name=activityId]', { label: 'Sklizeň' });
   assert.match(await text(page, '#harvest-hint'), /Ochranná lhůta běží do .* \(Fungi\)/);
   await page.fill('[name=h-kg]', '1000');
@@ -465,7 +475,7 @@ test('sklizeň v ochranné lhůtě: upozornění ve formuláři a potvrzení', (
 
   // Sklizeň s datem po konci lhůty projde bez dotazu.
   const before = dialogs.length;
-  await page.click('main [data-action=new-work]');
+  await openWorkForm(page, 'main');
   await page.selectOption('[name=activityId]', { label: 'Sklizeň' });
   await page.fill('[name=date]', isoDaysAgo(-20));
   await page.dispatchEvent('[name=date]', 'change');
@@ -487,7 +497,7 @@ test('vícedenní práce: zobrazení rozsahu, rozpočítání hodin do měsíců
   await page.selectOption('#year', '2025');
 
   // Zápis rozsahem: „do“ před „od“ se odmítne.
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   await page.check('input[name=vineyards] >> nth=0');
   await page.fill('[name=date]', '2025-03-10');
   await page.fill('[name=dateTo]', '2025-03-08');
@@ -565,7 +575,7 @@ test('pozemek v přípravě: založení, práce, oddělené zobrazení a vysazen
   assert.match(await text(page, '.stats'), /1 vinic 1 ha celková výměra vinic 1 pozemků v přípravě \(0,6 ha\)/);
 
   // Práce na přípravě: pozemek je ve výběru označený.
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   assert.deepEqual(await page.$$eval('input[name=vineyards]', e => e.map(x => x.parentElement.textContent.trim())), ['Stará vinice', 'Nad sklepem (příprava)']);
   await page.check('input[name=vineyards] >> nth=1');
   await page.selectOption('[name=activityId]', { label: 'Kultivace / mulčování' });
@@ -652,7 +662,7 @@ test('vlastní název vinice: hlavní jméno všude, výchozí název menším p
 
   await page.goto(base + '#/vinice');
   assert.match(await text(page, '.list'), /U sklepa Na stráni 999999\/0002/);
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   assert.deepEqual(await page.$$eval('input[name=vineyards]', e => e.map(x => x.parentElement.textContent.trim())), ['U sklepa']);
   await page.check('input[name=vineyards]');
   await page.click('#dlg button[type=submit]');
@@ -734,7 +744,7 @@ test('heslo: bez přihlášení přesměruje na přihlášení, API vrací 401, 
 
 test('ošetřená plocha: jen část vinice, spotřeba a evidence POR podle ní', () => withApp(async ({ page, readData }) => {
   const base = page.url().replace(/#.*$/, '');
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   await page.selectOption('[name=activityId]', { label: 'Postřik' });
   await page.check('input[name=vineyards] >> nth=0');
   assert.equal(await page.getAttribute('[name=treatedArea]', 'placeholder'), 'celá: 1 ha');
@@ -749,7 +759,7 @@ test('ošetřená plocha: jen část vinice, spotřeba a evidence POR podle ní'
   assert.equal(readData().works[0].treatedArea, 0.4);
 
   // Při více vinicích se plocha nezadává (celé vinice).
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   await page.selectOption('[name=activityId]', { label: 'Postřik' });
   await page.check('input[name=vineyards] >> nth=0');
   await page.check('input[name=vineyards] >> nth=1');
@@ -778,7 +788,7 @@ test('povolené použití: hlídání počtu aplikací, odstupu a fenofáze BBCH
   await page.reload();
   await saved(page);
   const spray = async bbch => {
-    await page.click('.topbar [data-action=new-work]');
+    await openWorkForm(page);
     await page.selectOption('[name=activityId]', { label: 'Postřik' });
     await page.check('input[name=vineyards] >> nth=0');
     await page.selectOption('[name=p-id]', { label: 'Cupro' });
@@ -816,7 +826,7 @@ test('povolené použití: hlídání počtu aplikací, odstupu a fenofáze BBCH
 }));
 
 test('evidence POR podle nařízení (EU) 2023/564: všechny údaje v exportu a upozornění na chybějící', () => withApp(async ({ page }) => {
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   await page.selectOption('[name=activityId]', { label: 'Postřik' });
   await page.check('input[name=vineyards] >> nth=0');
   await page.fill('[name=startTime]', '06:30');
@@ -825,7 +835,7 @@ test('evidence POR podle nařízení (EU) 2023/564: všechny údaje v exportu a 
   await page.fill('[name=p-dose]', '2');
   await page.click('#dlg button[type=submit]');
   await saved(page);
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   await page.selectOption('[name=activityId]', { label: 'Postřik' });
   await page.check('input[name=vineyards] >> nth=1');
   await page.selectOption('[name=p-id]', { label: 'Bez čísla' });
@@ -855,6 +865,10 @@ test('evidence POR podle nařízení (EU) 2023/564: všechny údaje v exportu a 
 }));
 
 test('vyhledávání v pracích: poznámka, přípravek, pracovník, bez diakritiky, více slov', () => withApp(async ({ page }) => {
+  // Pevné datum: na začátku ledna by práce „před pár dny“ patřily do loňska.
+  await page.clock.setFixedTime(new Date(2026, 6, 15, 10));
+  await page.reload();
+  await saved(page);
   await page.goto(page.url().replace(/#.*$/, '') + '#/prace');
   const search = async q => {
     await page.fill('[data-filter=q]', q);
@@ -874,9 +888,9 @@ test('vyhledávání v pracích: poznámka, přípravek, pracovník, bez diakrit
     vineyards: [{ id: 'v1', name: 'Vinice', area: 1, varieties: [] }],
     products: [{ id: 'x', name: 'Kuprikol', kind: 'Fungicid', unit: 'kg' }],
     works: [
-      { id: 'a', vineyardId: 'v1', date: isoDaysAgo(3), type: 'Postřik', status: 'done', workers: [], products: [{ productId: 'x', dose: 2 }] },
-      { id: 'b', vineyardId: 'v1', date: isoDaysAgo(2), type: 'Řez', status: 'done', workers: [{ workerId: 'p1', hours: 2 }], products: [], note: 'žlutá skvrna na listech' },
-      { id: 'c', vineyardId: 'v1', date: isoDaysAgo(1), type: 'Vázání', status: 'done', workers: [{ workerId: 'p1', hours: 1 }], products: [] },
+      { id: 'a', vineyardId: 'v1', date: '2026-07-12', type: 'Postřik', status: 'done', workers: [], products: [{ productId: 'x', dose: 2 }] },
+      { id: 'b', vineyardId: 'v1', date: '2026-07-13', type: 'Řez', status: 'done', workers: [{ workerId: 'p1', hours: 2 }], products: [], note: 'žlutá skvrna na listech' },
+      { id: 'c', vineyardId: 'v1', date: '2026-07-14', type: 'Vázání', status: 'done', workers: [{ workerId: 'p1', hours: 1 }], products: [] },
     ],
   },
 }));
@@ -915,7 +929,7 @@ test('stroje: založení, motohodiny u práce, přehled a náklady za období', 
   await page.click('#dlg button[type=submit]');
   await saved(page);
 
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   await page.check('input[name=vineyards] >> nth=0');
   await page.selectOption('[name=m-id]', { label: 'Traktor' });
   await page.fill('[name=m-hours]', '2,5');
@@ -1159,6 +1173,121 @@ test('přehled: připomínka prohlášení o produkci od 15. 12. do 15. 1.', () 
   },
 }));
 
+test('rychlý zápis: rozpracovaná vinice, pokračování, dokončení a postup', () => withApp(async ({ page, readData }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 30, 10));
+  await page.reload();
+  await saved(page);
+  const base = page.url().replace(/#.*$/, '');
+  const pick = name => page.click(`#dlg .pick:has-text("${name}")`);
+  const submit = async () => { await page.click('#dlg button[type=submit]'); await saved(page); };
+
+  await page.click('.topbar [data-action=quick-work]');
+  await page.click('#dlg button[type=submit]');
+  assert.ok(await page.$('#dlg[open]'), 'bez činnosti a vinice se neuloží');
+  await pick('Řez');
+  await pick('Horní');
+  await page.fill('[data-id=p1] input', '6,5');
+  await page.fill('[name=new-worker]', 'Eva');
+  await page.fill('[name=new-hours]', '5');
+  assert.match(await page.getAttribute('[name=vinesDone]', 'placeholder'), /^z 1\s000$/);
+  await page.fill('[name=vinesDone]', '400');
+  await submit();
+  const eva = readData().workers.find(w => w.name === 'Eva').id;
+  const first = readData().works[0];
+  assert.deepEqual([first.date, first.status, first.progress, first.vinesDone], ['2026-12-30', 'done', 'open', 400]);
+  assert.deepEqual(first.workers, [{ workerId: 'p1', hours: 6.5 }, { workerId: eva, hours: 5 }]);
+  assert.match(await text(page, '#open-runs'), /Řez Horní 1 den · 11,5 h · naposledy 30\. 12\. 2026 · zapsáno 400 z 1 000 keřů Pokračovat ✓ Hotovo/);
+
+  // Pokračování po Novém roce: činnost a vinice jsou vybrané, počet keřů není povinný.
+  await page.clock.setFixedTime(new Date(2027, 0, 4, 10));
+  await page.goto(base);
+  await page.reload();
+  await saved(page);
+  await page.click('#open-runs >> text=Pokračovat');
+  assert.deepEqual(await page.$$eval('#dlg .pick input:checked', e => e.map(x => x.value)), ['act-rez', 'v1', 'open']);
+  await page.fill('[data-id=p1] input', '4');
+  await submit();
+  assert.match(await text(page, '#open-runs'), /Řez Horní 2 dny · 15,5 h · naposledy 4\. 1\. 2027 · zapsáno 400 z 1 000 keřů/);
+
+  await page.goto(base + '#/postup');
+  await page.waitForSelector('#runs-open');
+  assert.match(await text(page, '#runs-open'), /^Rozpracováno \(1\) Horní/);
+  assert.match(await text(page, '#runs-rest'), /^Nezačato \(1\) Dolní 1 ha Zapsat$/);
+
+  // Hotovo bez dalšího zápisu.
+  await page.goto(base + '#/');
+  await page.click('#open-runs [data-action=finish-run]');
+  await saved(page);
+  assert.equal(await page.$('#open-runs'), null);
+  assert.deepEqual(readData().works.map(w => w.progress), ['open', 'finished']);
+  await page.goto(base + '#/postup');
+  await page.waitForSelector('#runs-done');
+  assert.match(await text(page, '#runs-done'), /^Hotovo \(1\) Horní 2 dny · 15,5 h · hotovo 4\. 1\. 2027$/);
+
+  // Dvě vinice najednou: hodiny se rozdělí, počet keřů zadat nejde.
+  await page.click('.topbar [data-action=quick-work]');
+  await pick('Vázání');
+  await pick('Horní');
+  await pick('Dolní');
+  assert.ok(await page.isDisabled('[name=vinesDone]'));
+  await page.fill('[data-id=p1] input', '4');
+  await pick('Celá vinice hotová');
+  await submit();
+  assert.deepEqual(readData().works.slice(2).map(w => [w.vineyardId, w.workers[0].hours, w.progress, w.vinesDone]), [['v1', 2, 'finished', null], ['v2', 2, 'finished', null]]);
+}, {
+  initialData: {
+    version: 1, products: [], works: [], workers: [{ id: 'p1', name: 'Jan' }],
+    vineyards: [{ id: 'v1', name: 'Horní', area: 1, varieties: [{ name: 'Pálava', area: 1, vines: 1000 }] }, { id: 'v2', name: 'Dolní', area: 1, varieties: [] }],
+  },
+}));
+
+test('rychlý zápis: přechod do podrobností, postřik a starší zápis bez stavu', () => withApp(async ({ page, readData }) => {
+  // Rozepsané hodnoty se přenesou.
+  await page.click('.topbar [data-action=quick-work]');
+  await page.click('#dlg .pick:has-text("Vázání")');
+  await page.click('#dlg .pick:has-text("Horní")');
+  await page.fill('[data-id=p1] input', '3');
+  await page.click('#dlg .pick:has-text("Celá vinice hotová")');
+  await page.click('#dlg [data-action=full-work]');
+  assert.equal(await page.inputValue('[name=activityId]'), 'act-vazani');
+  assert.ok(await page.isChecked('input[name=vineyards][value=v1]'));
+  await page.fill('[name=note]', 'nové dráty');
+  await page.click('#dlg button[type=submit]');
+  await saved(page);
+  const w = readData().works.at(-1);
+  assert.deepEqual([w.progress, w.note, w.workers], ['finished', 'nové dráty', [{ workerId: 'p1', hours: 3 }]]);
+
+  // Postřik otevře podrobný formulář sám a postup neukládá.
+  await page.click('.topbar [data-action=quick-work]');
+  await page.click('#dlg .pick:has-text("Horní")');
+  await page.click('#dlg .more summary >> nth=0');
+  await page.click('#dlg .pick:has-text("Postřik")');
+  await page.waitForSelector('#products-section:not([hidden])');
+  assert.ok(await page.isHidden('#progress-section'));
+  await page.click('#dlg button[type=submit]');
+  await saved(page);
+  assert.equal(readData().works.at(-1).progress, undefined);
+
+  // Starší zápis: úprava bez výběru stav nepřidá a do rozpracovaných nespadne.
+  await page.goto(page.url().replace(/#.*$/, '') + '#/prace');
+  await page.click('[data-action=edit-work][data-id=old]');
+  assert.equal(await page.$('[name=progress]:checked'), null);
+  await page.fill('[name=note]', 'upraveno');
+  await page.click('#dlg button[type=submit]');
+  await saved(page);
+  const old = readData().works.find(x => x.id === 'old');
+  assert.deepEqual([old.note, old.progress], ['upraveno', undefined]);
+  await page.goto(page.url().replace(/#.*$/, '') + '#/');
+  await page.waitForSelector('.stats');
+  assert.equal(await page.$('#open-runs'), null);
+}, {
+  initialData: {
+    version: 1, products: [], workers: [{ id: 'p1', name: 'Jan' }],
+    vineyards: [{ id: 'v1', name: 'Horní', area: 1, varieties: [] }],
+    works: [{ id: 'old', vineyardId: 'v1', date: `${new Date().getFullYear()}-01-01`, type: 'Řez', status: 'done', workers: [], products: [] }],
+  },
+}));
+
 test('statistika výsadby: odrůdy, barva, stáří a hustota bez pozemků v přípravě', () => withApp(async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 6, 15, 10));
   await page.goto(page.url().replace(/#.*$/, '') + '#/vinice');
@@ -1207,7 +1336,7 @@ test('počet keřů: součet u vinice i za všechny vinice, příprava zvlášť
 }));
 
 test('sklizeň jako souhrn bílých a modrých hroznů', () => withApp(async ({ page, readData }) => {
-  await page.click('.topbar [data-action=new-work]');
+  await openWorkForm(page);
   await page.selectOption('[name=activityId]', { label: 'Sklizeň' });
   await page.check('input[name=vineyards] >> nth=0');
   await page.selectOption('.row-harvest >> nth=0 >> select', '#white');

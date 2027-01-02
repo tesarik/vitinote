@@ -4,6 +4,7 @@ import { ACTIVITY_KINDS, activityName, db, fmtWorkDate, harvestKg, harvestLabel,
 import { sync } from './storage.js';
 import { registry } from './registry-por.js';
 import { availableYears, currentYear, inYear, monthOptions, selectedYear, workFilters, workersPeriod, yearLabel } from './view-state.js';
+import { renderOpenRuns, renderProgress } from './progress.js';
 import { renderPrintCard } from './print-card.js';
 import { renderStatistics } from './statistics.js';
 import { declarationReminder, pressYield, renderHarvestDeclaration, varietyColor } from './harvest-declaration.js';
@@ -19,6 +20,8 @@ export function workItem(w, { showVineyard = true } = {}) {
     w.treatedArea != null ? `ošetřeno ${fmtNum(w.treatedArea, 4)} ha` : '',
     w.bbch != null ? `BBCH ${w.bbch}` : '',
     w.harvest?.length ? esc(harvestSummary(w)) : '',
+    w.vinesDone ? `${fmtNum(w.vinesDone, 0)} keřů` : '',
+    w.progress === 'finished' ? '✓ celá vinice hotová' : '',
   ].filter(Boolean).join(' · ');
   return `
     <li class="item" data-action="edit-work" data-id="${w.id}">
@@ -99,6 +102,8 @@ export function renderDashboard() {
       </ul>
     </div>` : ''}
 
+    ${renderOpenRuns()}
+
     ${phi.length ? `
     <div class="card">
       <h2>Běžící ochranné lhůty</h2>
@@ -139,11 +144,12 @@ export function renderWorks() {
     <div class="page-head">
       <h1>Práce ${selectedYear}</h1>
       <div class="actions-row">
+        <a class="btn sm" href="#/postup">Postup</a>
         <div class="segmented" role="group" aria-label="Zobrazení">
           <button class="btn sm${f.view === 'list' ? ' active' : ''}" data-action="works-view" data-view="list">Seznam</button>
           <button class="btn sm${f.view === 'calendar' ? ' active' : ''}" data-action="works-view" data-view="calendar">Kalendář</button>
         </div>
-        <button class="btn primary" data-action="new-work">+ Zapsat práci</button>
+        <button class="btn primary" data-action="quick-work">+ Zapsat práci</button>
       </div>
     </div>
     <input type="search" class="search" data-filter="q" value="${esc(f.q)}" aria-label="Hledat v pracích"
@@ -284,7 +290,7 @@ export function renderVineyardDetail(id) {
         <button class="btn" data-action="edit-vineyard" data-id="${v.id}">Upravit</button>
         <a class="btn" href="#/tisk/${v.id}">Tisk / PDF</a>
         ${isPrep(v) ? `<button class="btn ok" data-action="plant-vineyard" data-id="${v.id}">Vysadit</button>` : ''}
-        <button class="btn primary" data-action="new-work" data-vineyard="${v.id}">+ Práce</button>
+        <button class="btn primary" data-action="quick-work" data-vineyard="${v.id}">+ Práce</button>
       </div>
     </div>
     <div class="card">
@@ -634,6 +640,7 @@ export const routes = {
   tisk: id => renderPrintCard(id),
   prohlaseni: renderHarvestDeclaration,
   statistika: renderStatistics,
+  postup: renderProgress,
 };
 
 export function render() {
